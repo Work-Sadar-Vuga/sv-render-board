@@ -31,7 +31,6 @@ const C = {
   grey: '#8c8b86',
 };
 
-const META = 'svRender';     // metadata key on items created by this app
 const pad2 = (n) => String(n).padStart(2, '0');
 const setStatus = (t) => { document.getElementById('status').textContent = t; };
 
@@ -42,7 +41,6 @@ async function frame(title, left, top, w, h, fill, meta) {
     title, x: left + w / 2, y: top + h / 2, width: w, height: h,
     style: { fillColor: fill },
   });
-  if (meta) await f.setMetadata(META, meta);
   return f;
 }
 
@@ -75,12 +73,30 @@ function box(fill, border, content, fontColor = C.ink, fontSize = 140) {
 const leftOf = (item) => item.x - item.width / 2;
 const topOf = (item) => item.y - item.height / 2;
 
+const TITLES = { guidelines: 'GENERAL / PROJECT GUIDELINES', references: 'REFERENCE IMAGES',
+  views: 'VIEWS', output: 'RENDERS TOOL OUTPUT' };
+const plain = (html) => String(html || '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
+
+// Find the structure by frame titles, and read rows / rounds / code from what is on the board.
 async function findFrames() {
   const frames = await board.get({ type: 'frame' });
   const out = {};
-  for (const f of frames) {
-    const m = await f.getMetadata(META);
-    if (m && m.role) out[m.role] = { item: f, meta: m };
+  for (const [role, title] of Object.entries(TITLES)) {
+    const f = frames.filter((x) => plain(x.title).toUpperCase() === title).pop();
+    if (f) out[role] = { item: f, meta: {} };
+  }
+  if (out.output) {
+    const kids = await out.output.item.getChildren();
+    let rounds = 0, rows = 0, code = 'PRJ';
+    for (const k of kids) {
+      const t = plain(k.content);
+      const r = t.match(/^R(\d+)$/);
+      if (r) rounds = Math.max(rounds, +r[1]);
+      const row = t.match(/^(.*) · ROW (\d+) · RHINO CAPTURE$/);
+      if (row) { code = row[1]; rows = Math.max(rows, +row[2]); }
+    }
+    out.output.meta = { code, rows, rounds };
+    if (out.views) out.views.meta = { code, rows };
   }
   return out;
 }
@@ -103,13 +119,11 @@ async function addRow(views, output, n) {
   // Views column: number + key plan slot
   const num = await text(views.item, String(n), vLeft + 500, vTop + rowTop + IMG_H / 2, 700,
     { fontSize: 288, textAlign: 'center' });
-  await num.setMetadata(META, { role: 'row-number', row: n });
 
   const plan = await shape(views.item, {
     left: vLeft + 1500, top: vTop + rowTop, w: 2800, h: IMG_H,
     ...box(C.white, C.beigeDark, `KEY PLAN · ROW ${pad2(n)}`, C.grey, 110),
   });
-  await plan.setMetadata(META, { role: 'key-plan', row: n });
 
   // Output: base slot for the Rhino capture (column 0)
   const slot = await shape(output.item, {
@@ -121,7 +135,6 @@ async function addRow(views, output, n) {
       color: C.greenDark, fontSize: 160, textAlign: 'center', textAlignVertical: 'middle',
     },
   });
-  await slot.setMetadata(META, { role: 'rhino-slot', row: n });
 }
 
 async function addRoundTag(output, r) {
@@ -131,7 +144,6 @@ async function addRoundTag(output, r) {
     left: colLeft + IMG_W / 2 - 700, top: oTop + 500, w: 1400, h: 700,
     ...box(C.tag, C.tag, `R${r}`, C.ink, 220),
   });
-  await tag.setMetadata(META, { role: 'round', round: r });
 }
 
 const viewsHeight = (rows) => TAG_BAND + rows * ROW_PITCH + PAD;
@@ -230,8 +242,6 @@ async function addView() {
   await resize(f.views.item, f.views.item.width, h);
   await resize(f.output.item, f.output.item.width, h);
   await addRow(f.views, f.output, n);
-  await f.views.item.setMetadata(META, { ...f.views.meta, rows: n });
-  await f.output.item.setMetadata(META, { ...f.output.meta, rows: n });
   setStatus(`Row ${n} added.`);
 }
 
@@ -243,7 +253,6 @@ async function newRound() {
   const w = outputWidth(r);
   if (f.output.item.width < w) await resize(f.output.item, w, f.output.item.height);
   await addRoundTag(f.output, r);
-  await f.output.item.setMetadata(META, { ...f.output.meta, rounds: r });
   setStatus(`Round R${r} added.`);
 }
 
@@ -282,12 +291,11 @@ async function dropMarker(type, x, y) {
     default:
       return;
   }
-  await item.setMetadata(META, { role: 'marker', marker: type });
 
   // Put the marker inside the output frame when dropped there, so Claude finds it.
-  const f = await findFrames();
-  if (f.output) {
-    const o = f.output.item;
+  const frames = await board.get({ type: 'frame' });
+  const o = frames.filter((x) => plain(x.title).toUpperCase() === TITLES.output).pop();
+  if (o) {
     if (x > leftOf(o) && x < leftOf(o) + o.width && y > topOf(o) && y < topOf(o) + o.height) await o.add(item);
   }
 }
