@@ -163,8 +163,16 @@ async function newProject() {
   newProject.armed = false;
 
   setStatus('Building structure…');
+  // Start to the right of everything already on the board, so nothing overlaps.
   const vp = await board.viewport.get();
   let x = vp.x + 2000, y = vp.y + 2000;   // top-left of the whole layout
+  const existingFrames = await board.get({ type: 'frame' });
+  if (existingFrames.length) {
+    const right = Math.max(...existingFrames.map((f) => f.x + f.width / 2));
+    const topMost = Math.min(...existingFrames.map((f) => f.y - f.height / 2));
+    x = Math.max(x, right + 2 * GAP);
+    y = topMost;
+  }
 
   // 1. Guidelines + legend
   const gW = 9000, gH = 15500;
