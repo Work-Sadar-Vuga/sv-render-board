@@ -66,6 +66,10 @@
   </div>
 
   <div id="status"></div>
-  <script src="app.js"></script>
+  <script>
+    window.addEventListener('error', (e) => { document.getElementById('status').textContent = 'Error: ' + e.message; });
+    window.addEventListener('unhandledrejection', (e) => { document.getElementById('status').textContent = 'Error: ' + (e.reason && e.reason.message || e.reason); });
+  </script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
