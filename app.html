@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>S+V Render Board</title>
+  <script src="https://miro.com/app/static/sdk/v2/miro.js"></script>
+  <style>
+    :root { --ink:#191812; --muted:#6b6a64; --line:#e6e6e1; }
+    * { box-sizing: border-box; }
+    body { margin:0; padding:16px; font: 13px/1.4 -apple-system, "Segoe UI", Inter, Arial, sans-serif; color:var(--ink); }
+    h2 { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:20px 0 8px; }
+    h2:first-child { margin-top:0; }
+    label { display:block; font-size:12px; color:var(--muted); margin:8px 0 4px; }
+    input { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:6px; font:inherit; }
+    .row2 { display:grid; grid-template-columns: 1fr 90px; gap:8px; }
+    button { width:100%; margin-top:8px; padding:9px 10px; border:1px solid var(--ink); border-radius:8px; background:#fff; font:inherit; font-weight:600; cursor:pointer; text-align:left; }
+    button.primary { background:var(--ink); color:#fff; }
+    button:disabled { opacity:.4; cursor:default; }
+    .hint { font-size:11.5px; color:var(--muted); margin-top:6px; }
+    .markers { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
+    .marker { border:1px solid var(--line); border-radius:8px; padding:10px 6px 8px; text-align:center; cursor:grab; user-select:none; font-size:11.5px; }
+    .marker:hover { border-color:var(--ink); }
+    .marker svg { display:block; margin:0 auto 6px; height:34px; }
+    #status { margin-top:14px; font-size:12px; color:var(--muted); min-height:1.4em; }
+  </style>
+</head>
+<body>
+  <h2>Project</h2>
+  <div class="row2">
+    <div><label for="code">Project code</label><input id="code" placeholder="PRJ"></div>
+    <div><label for="views">Views</label><input id="views" type="number" min="1" max="30" value="5"></div>
+  </div>
+  <button class="primary" id="btn-new">New project structure</button>
+  <p class="hint">Creates Guidelines + legend, Reference images, Views and Renders tool output in the middle of your current view.</p>
+
+  <h2>Grow the board</h2>
+  <button id="btn-view">+ Add view (row)</button>
+  <button id="btn-round">+ New round (R#)</button>
+
+  <h2>Markers · drag onto an image</h2>
+  <div class="markers">
+    <div class="marker miro-draggable" data-marker="base">
+      <svg viewBox="0 0 40 34"><path d="M20 3 37 31H3z" fill="#9fe3b5" stroke="#e0201b" stroke-width="2" stroke-linejoin="round"/></svg>
+      Base image · 2K
+    </div>
+    <div class="marker miro-draggable" data-marker="final">
+      <svg viewBox="0 0 40 34"><path d="m20 2 5 10.5 11.5 1.2-8.6 7.6 2.5 11.3L20 26.7 9.6 32.6l2.5-11.3-8.6-7.6L15 12.5z" fill="#fbe59a" stroke="#e0201b" stroke-width="2" stroke-linejoin="round"/></svg>
+      Final image · 4K
+    </div>
+    <div class="marker miro-draggable" data-marker="ellipse">
+      <svg viewBox="0 0 40 34"><ellipse cx="20" cy="17" rx="17" ry="9" fill="none" stroke="#e0201b" stroke-width="2.5"/></svg>
+      Comment area
+    </div>
+    <div class="marker miro-draggable" data-marker="arrow">
+      <svg viewBox="0 0 40 34"><path d="M4 17h28m-8-8 8 8-8 8" fill="none" stroke="#e0201b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Comment arrow
+    </div>
+    <div class="marker miro-draggable" data-marker="text">
+      <svg viewBox="0 0 40 34"><text x="20" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="#e0201b" font-family="Arial">TEXT</text></svg>
+      Comment text
+    </div>
+    <div class="marker miro-draggable" data-marker="refbox">
+      <svg viewBox="0 0 40 34"><rect x="5" y="5" width="30" height="20" rx="2" fill="none" stroke="#e0201b" stroke-width="2" stroke-dasharray="3 2"/><text x="20" y="32" text-anchor="middle" font-size="7" fill="#e0201b" font-family="Arial">+ TEXT</text></svg>
+      Picture + text
+    </div>
+  </div>
+
+  <div id="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>

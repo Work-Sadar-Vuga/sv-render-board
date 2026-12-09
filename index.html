@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>S+V Render Board</title>
+  <script src="https://miro.com/app/static/sdk/v2/miro.js"></script>
+</head>
+<body>
+  <script>
+    // Headless entry point: clicking the toolbar icon opens the panel.
+    miro.board.ui.on('icon:click', async () => {
+      await miro.board.ui.openPanel({ url: 'app.html' });
+    });
+  </script>
+</body>
+</html>
