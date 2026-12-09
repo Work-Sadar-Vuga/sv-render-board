@@ -2,6 +2,8 @@
 // Builds the standard render-board structure and drops tool markers.
 // Rendering itself is still run from Claude ("run row 3").
 
+(() => {
+'use strict';
 const { board } = miro;
 
 // ---------- Standards (board units) ----------
@@ -31,7 +33,7 @@ const C = {
 
 const META = 'svRender';     // metadata key on items created by this app
 const pad2 = (n) => String(n).padStart(2, '0');
-const status = (t) => { document.getElementById('status').textContent = t; };
+const setStatus = (t) => { document.getElementById('status').textContent = t; };
 
 // ---------- Helpers ----------
 // Miro positions are item centres; these helpers work from the top-left.
@@ -70,8 +72,8 @@ function box(fill, border, content, fontColor = C.ink, fontSize = 140) {
   };
 }
 
-const left = (item) => item.x - item.width / 2;
-const top = (item) => item.y - item.height / 2;
+const leftOf = (item) => item.x - item.width / 2;
+const topOf = (item) => item.y - item.height / 2;
 
 async function findFrames() {
   const frames = await board.get({ type: 'frame' });
@@ -85,7 +87,7 @@ async function findFrames() {
 
 // Grow a frame while keeping its top-left corner fixed.
 async function resize(f, w, h) {
-  const l = left(f), t = top(f);
+  const l = leftOf(f), t = topOf(f);
   f.width = w; f.height = h;
   f.x = l + w / 2; f.y = t + h / 2;
   await f.sync();
@@ -93,8 +95,8 @@ async function resize(f, w, h) {
 
 // ---------- Rows and rounds ----------
 async function addRow(views, output, n) {
-  const vTop = top(views.item), vLeft = left(views.item);
-  const oTop = top(output.item), oLeft = left(output.item);
+  const vTop = topOf(views.item), vLeft = leftOf(views.item);
+  const oTop = topOf(output.item), oLeft = leftOf(output.item);
   const rowTop = TAG_BAND + (n - 1) * ROW_PITCH;
   const code = output.meta.code;
 
@@ -123,7 +125,7 @@ async function addRow(views, output, n) {
 }
 
 async function addRoundTag(output, r) {
-  const oTop = top(output.item), oLeft = left(output.item);
+  const oTop = topOf(output.item), oLeft = leftOf(output.item);
   const colLeft = oLeft + PAD + r * COL_PITCH;
   const tag = await shape(output.item, {
     left: colLeft + IMG_W / 2 - 700, top: oTop + 500, w: 1400, h: 700,
@@ -143,12 +145,12 @@ async function newProject() {
   const existing = await findFrames();
   if (existing.output && !newProject.armed) {
     newProject.armed = true;
-    status('This board already has a render structure. Click again to create a second one.');
+    setStatus('This board already has a render structure. Click again to create a second one.');
     return;
   }
   newProject.armed = false;
 
-  status('Building structure…');
+  setStatus('Building structure…');
   const vp = await board.viewport.get();
   let x = vp.x + 2000, y = vp.y + 2000;   // top-left of the whole layout
 
@@ -210,19 +212,19 @@ async function newProject() {
   const views = { item: viewsF, meta: { role: 'views', code, rows } };
   const output = { item: outF, meta: { role: 'output', code, rows, rounds: 1 } };
   for (let n = 1; n <= rows; n++) {
-    status(`Row ${n} of ${rows}…`);
+    setStatus(`Row ${n} of ${rows}…`);
     await addRow(views, output, n);
   }
   await addRoundTag(output, 1);
 
   await board.viewport.zoomTo([g, ref, viewsF, outF]);
-  status(`Done: ${code}, ${rows} views, round R1 ready.`);
+  setStatus(`Done: ${code}, ${rows} views, round R1 ready.`);
 }
 
 // ---------- Add view ----------
 async function addView() {
   const f = await findFrames();
-  if (!f.views || !f.output) { status('No render structure on this board yet.'); return; }
+  if (!f.views || !f.output) { setStatus('No render structure on this board yet.'); return; }
   const n = (f.output.meta.rows || 0) + 1;
   const h = viewsHeight(n);
   await resize(f.views.item, f.views.item.width, h);
@@ -230,19 +232,19 @@ async function addView() {
   await addRow(f.views, f.output, n);
   await f.views.item.setMetadata(META, { ...f.views.meta, rows: n });
   await f.output.item.setMetadata(META, { ...f.output.meta, rows: n });
-  status(`Row ${n} added.`);
+  setStatus(`Row ${n} added.`);
 }
 
 // ---------- New round ----------
 async function newRound() {
   const f = await findFrames();
-  if (!f.output) { status('No render structure on this board yet.'); return; }
+  if (!f.output) { setStatus('No render structure on this board yet.'); return; }
   const r = (f.output.meta.rounds || 0) + 1;
   const w = outputWidth(r);
   if (f.output.item.width < w) await resize(f.output.item, w, f.output.item.height);
   await addRoundTag(f.output, r);
   await f.output.item.setMetadata(META, { ...f.output.meta, rounds: r });
-  status(`Round R${r} added.`);
+  setStatus(`Round R${r} added.`);
 }
 
 // ---------- Markers (drag and drop) ----------
@@ -286,13 +288,13 @@ async function dropMarker(type, x, y) {
   const f = await findFrames();
   if (f.output) {
     const o = f.output.item;
-    if (x > left(o) && x < left(o) + o.width && y > top(o) && y < top(o) + o.height) await o.add(item);
+    if (x > leftOf(o) && x < leftOf(o) + o.width && y > topOf(o) && y < topOf(o) + o.height) await o.add(item);
   }
 }
 
 board.ui.on('drop', async ({ x, y, target }) => {
   try { await dropMarker(target.dataset.marker, x, y); }
-  catch (e) { status('Could not add marker: ' + e.message); }
+  catch (e) { setStatus('Could not add marker: ' + e.message); }
 });
 
 // ---------- Wire buttons ----------
@@ -301,10 +303,12 @@ function wire(id, fn) {
   b.addEventListener('click', async () => {
     b.disabled = true;
     try { await fn(); }
-    catch (e) { console.error(e); status('Error: ' + e.message); }
+    catch (e) { console.error(e); setStatus('Error: ' + e.message); }
     finally { b.disabled = false; }
   });
 }
 wire('btn-new', newProject);
 wire('btn-view', addView);
 wire('btn-round', newRound);
+
+})();
