@@ -55,7 +55,7 @@ async function shape(parent, opts) {
 async function text(parent, content, left, top, w, style = {}) {
   const t = await board.createText({
     content, x: left + w / 2, y: top, width: w,
-    style: { color: C.ink, fontSize: 160, textAlign: 'left', ...style },
+    style: { color: C.ink, fillColor: 'transparent', fontSize: 160, textAlign: 'left', ...style },
   });
   if (parent) await parent.add(t);
   return t;
@@ -270,7 +270,7 @@ async function dropMarker(type, x, y) {
       break;
     case 'text':
       item = await board.createText({ ...base, width: 1800, content: 'Comment…',
-        style: { color: C.red, fontSize: 120, textAlign: 'left' } });
+        style: { color: C.red, fillColor: 'transparent', fontSize: 120, textAlign: 'left' } });
       break;
     case 'refbox':
       item = await board.createShape({ ...base, shape: 'rectangle', width: 1400, height: 900,
