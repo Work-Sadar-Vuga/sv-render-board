@@ -26,12 +26,9 @@
 </head>
 <body>
   <h2>Project</h2>
-  <div class="row2">
-    <div><label for="code">Project code</label><input id="code" placeholder="PRJ"></div>
-    <div><label for="views">Views</label><input id="views" type="number" min="1" max="30" value="5"></div>
-  </div>
+  <label for="code">Project code</label><input id="code" placeholder="PRJ">
   <button class="primary" id="btn-new">New project structure</button>
-  <p class="hint">Creates Guidelines + legend, Reference images, Views and Renders tool output in the middle of your current view.</p>
+  <p class="hint">Creates Guidelines + legend, Reference images, Views and Renders tool output with 1 view and round R1, to the right of what is already on the board.</p>
 
   <h2>Grow the board</h2>
   <button id="btn-view">+ Add view (row)</button>
@@ -70,6 +67,6 @@
     window.addEventListener('error', (e) => { document.getElementById('status').textContent = 'Error: ' + e.message; });
     window.addEventListener('unhandledrejection', (e) => { document.getElementById('status').textContent = 'Error: ' + (e.reason && e.reason.message || e.reason); });
   </script>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

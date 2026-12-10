@@ -14,6 +14,7 @@ const ROW_PITCH = IMG_H + 700;   // one view row
 const PAD = 1000;            // inner frame padding
 const TAG_BAND = 1600;       // space above rows for the R# tags
 const GAP = 2500;            // gap between the main blocks
+const NUM_W = 1300;          // row-number band in the VIEWS frame
 
 const C = {
   ink: '#191812',
@@ -36,7 +37,7 @@ const setStatus = (t) => { document.getElementById('status').textContent = t; };
 
 // ---------- Helpers ----------
 // Miro positions are item centres; these helpers work from the top-left.
-async function frame(title, left, top, w, h, fill, meta) {
+async function frame(title, left, top, w, h, fill) {
   const f = await board.createFrame({
     title, x: left + w / 2, y: top + h / 2, width: w, height: h,
     style: { fillColor: fill },
@@ -85,74 +86,72 @@ async function findFrames() {
     const f = frames.filter((x) => plain(x.title).toUpperCase() === title).pop();
     if (f) out[role] = { item: f, meta: {} };
   }
-  if (out.output) {
-    const kids = await out.output.item.getChildren();
-    let rounds = 0, rows = 0, code = 'PRJ';
-    for (const k of kids) {
-      const t = plain(k.content);
-      const r = t.match(/^R(\d+)$/);
-      if (r) rounds = Math.max(rounds, +r[1]);
-      const row = t.match(/^(.*) · ROW (\d+) · RHINO CAPTURE$/);
-      if (row) { code = row[1]; rows = Math.max(rows, +row[2]); }
+  let rounds = 0, rows = 0, code = 'PRJ';
+  if (out.views) {
+    for (const k of await out.views.item.getChildren()) {
+      const m = plain(k.content).match(/^(.*) · ROW (\d+) · RHINO CAPTURE$/);
+      if (m) { code = m[1]; rows = Math.max(rows, +m[2]); }
     }
-    out.output.meta = { code, rows, rounds };
-    if (out.views) out.views.meta = { code, rows };
   }
+  if (out.output) {
+    for (const k of await out.output.item.getChildren()) {
+      const m = plain(k.content).match(/^R(\d+)$/);
+      if (m) rounds = Math.max(rounds, +m[1]);
+    }
+  }
+  for (const v of Object.values(out)) v.meta = { code, rows, rounds };
   return out;
 }
 
 // Grow a frame while keeping its top-left corner fixed.
+// Miro refuses a resize that would leave children outside, and moving a frame moves its
+// children. So the children are taken out first (they stay where they are on the board),
+// the frame is resized and placed, and the children are put back.
 async function resize(f, w, h) {
   const l = leftOf(f), t = topOf(f);
-  f.width = w; f.height = h;
-  f.x = l + w / 2; f.y = t + h / 2;
+  const kids = await f.getChildren();
+  for (const k of kids) await f.remove(k);
+  f.width = w; f.height = h; f.x = l + w / 2; f.y = t + h / 2;
   await f.sync();
+  for (const k of kids) await f.add(k);
+  return f;
 }
 
 // ---------- Rows and rounds ----------
-async function addRow(views, output, n) {
-  const vTop = topOf(views.item), vLeft = leftOf(views.item);
-  const oTop = topOf(output.item), oLeft = leftOf(output.item);
+async function addRow(views, n, code) {
+  const vTop = topOf(views), vLeft = leftOf(views);
   const rowTop = TAG_BAND + (n - 1) * ROW_PITCH;
-  const code = output.meta.code;
 
-  // Views column: number + key plan slot
-  const num = await text(views.item, String(n), vLeft + 500, vTop + rowTop + IMG_H / 2, 700,
+  await text(views, String(n), vLeft + 300, vTop + rowTop + IMG_H / 2, 700,
     { fontSize: 288, textAlign: 'center' });
 
-  const plan = await shape(views.item, {
-    left: vLeft + 1500, top: vTop + rowTop, w: 2800, h: IMG_H,
-    ...box(C.white, C.beigeDark, `KEY PLAN · ROW ${pad2(n)}`, C.grey, 110),
-  });
-
-  // Output: base slot for the Rhino capture (column 0)
-  const slot = await shape(output.item, {
-    left: oLeft + PAD, top: oTop + rowTop, w: IMG_W, h: IMG_H,
+  await shape(views, {
+    left: vLeft + NUM_W, top: vTop + rowTop, w: IMG_W, h: IMG_H,
     shape: 'rectangle',
     content: `${code} · ROW ${pad2(n)} · RHINO CAPTURE`,
     style: {
-      fillColor: 'transparent', borderColor: C.greenDark, borderWidth: 8, borderStyle: 'dashed',
-      color: C.greenDark, fontSize: 160, textAlign: 'center', textAlignVertical: 'middle',
+      fillColor: C.white, borderColor: C.beigeDark, borderWidth: 8, borderStyle: 'dashed',
+      color: C.grey, fontSize: 160, textAlign: 'center', textAlignVertical: 'middle',
     },
   });
 }
 
 async function addRoundTag(output, r) {
-  const oTop = topOf(output.item), oLeft = leftOf(output.item);
-  const colLeft = oLeft + PAD + r * COL_PITCH;
-  const tag = await shape(output.item, {
+  const oTop = topOf(output), oLeft = leftOf(output);
+  const colLeft = oLeft + PAD + (r - 1) * COL_PITCH;
+  await shape(output, {
     left: colLeft + IMG_W / 2 - 700, top: oTop + 500, w: 1400, h: 700,
     ...box(C.tag, C.tag, `R${r}`, C.ink, 220),
   });
 }
 
 const viewsHeight = (rows) => TAG_BAND + rows * ROW_PITCH + PAD;
-const outputWidth = (rounds) => PAD * 2 + (rounds + 1) * COL_PITCH;
+const outputWidth = (rounds) => PAD * 2 + rounds * COL_PITCH - 200;
+const VIEWS_W = NUM_W + IMG_W + 600;
 
 // ---------- New project ----------
 async function newProject() {
   const code = (document.getElementById('code').value || 'PRJ').trim().toUpperCase();
-  const rows = Math.max(1, Math.min(30, parseInt(document.getElementById('views').value, 10) || 5));
 
   const existing = await findFrames();
   if (existing.output && !newProject.armed) {
@@ -175,9 +174,8 @@ async function newProject() {
   }
 
   // 1. Guidelines + legend
-  const gW = 9000, gH = 15500;
-  const g = await frame('GENERAL / PROJECT GUIDELINES', x, y, gW, gH, C.white,
-    { role: 'guidelines', code });
+  const gW = 9000, gH = 10800;
+  const g = await frame('GENERAL / PROJECT GUIDELINES', x, y, gW, gH, C.white);
   await text(g, `<p><strong>PROJECT ${code}</strong></p>`, x + PAD, y + 900, gW - 2 * PAD, { fontSize: 288 });
   await text(g, '<p><strong>LOOK RULES</strong></p><p>Materials: …</p><p>Planting: …</p><p>People: …</p><p>Light / time of day: …</p><p>Context: …</p>',
     x + PAD, y + 2600, gW - 2 * PAD, { fontSize: 180 });
@@ -185,23 +183,12 @@ async function newProject() {
   let ly = y + 5600;
   await text(g, '<p><strong>RENDERS TOOL LANGUAGE</strong></p>', x + PAD, ly, gW - 2 * PAD, { fontSize: 200 });
   ly += 600;
-  const legend = [
-    [C.white, C.grey, 'PROMPT / TEXT GUIDELINES', C.ink],
-    [C.beige, C.beigeDark, 'BASE INPUTS FOR THE TOOL', C.ink],
-    [C.greenDark, C.greenDark, 'OUTPUT FROM THE TOOL', C.white],
-    [C.white, C.red, 'OUTPUT COMMENTS', C.red],
-    [C.blue, '#8fb0e8', 'DEVELOPMENT OF TOOL COMMENTS', C.ink],
-  ];
-  for (const [fill, border, label, font] of legend) {
-    await shape(g, { left: x + PAD, top: ly, w: 4200, h: 650, ...box(fill, border, label, font, 120) });
-    ly += 850;
-  }
   const notes = [
     ['triangle', C.triangle, 'Base image for ComfyUI. Rounds run in 2K.'],
     ['star', C.yellow, 'FINAL IMAGE. Rendered in 4K from the Rhino capture.'],
-    ['circle', 'transparent', 'Comments always in red: shape, outline or text. No pencil.'],
+    ['circle', 'transparent', 'Comments in red: shapes, arrows, text or pencil drawings.'],
   ];
-  ly += 200;
+  ly += 300;
   for (const [shp, fill, label] of notes) {
     await shape(g, {
       left: x + PAD, top: ly, w: shp === 'circle' ? 1100 : 800, h: shp === 'circle' ? 500 : 750,
@@ -217,39 +204,32 @@ async function newProject() {
   // 2. Reference images
   x += gW + GAP;
   const rW = 15000, rH = 10000;
-  const ref = await frame('REFERENCE IMAGES', x, y, rW, rH, C.beige, { role: 'references', code });
+  const ref = await frame('REFERENCE IMAGES', x, y, rW, rH, C.beige);
   await shape(ref, { left: x + 600, top: y + 600, w: 4000, h: 1100, ...box(C.orange, C.orange, 'MATERIALS', C.ink, 160) });
   await shape(ref, { left: x + 4900, top: y + 600, w: 4000, h: 1100, ...box(C.orange, C.orange, 'AMBIENCE', C.ink, 160) });
 
-  // 3. Views column + 4. Renders tool output
+  // 3. Views column (Rhino captures) + 4. Renders tool output, 1 row and 1 round to start
   x += rW + GAP;
-  const vW = 4800;
-  const vH = viewsHeight(rows);
-  const viewsF = await frame('VIEWS', x, y, vW, vH, C.beige, { role: 'views', code, rows });
-  const outF = await frame('RENDERS TOOL OUTPUT', x + vW, y, outputWidth(1), vH, C.green,
-    { role: 'output', code, rows, rounds: 1 });
-
-  const views = { item: viewsF, meta: { role: 'views', code, rows } };
-  const output = { item: outF, meta: { role: 'output', code, rows, rounds: 1 } };
-  for (let n = 1; n <= rows; n++) {
-    setStatus(`Row ${n} of ${rows}…`);
-    await addRow(views, output, n);
-  }
-  await addRoundTag(output, 1);
+  const vH = viewsHeight(1);
+  const viewsF = await frame('VIEWS', x, y, VIEWS_W, vH, C.beige);
+  const outF = await frame('RENDERS TOOL OUTPUT', x + VIEWS_W, y, outputWidth(1), vH, C.green);
+  await addRow(viewsF, 1, code);
+  await addRoundTag(outF, 1);
 
   await board.viewport.zoomTo([g, ref, viewsF, outF]);
-  setStatus(`Done: ${code}, ${rows} views, round R1 ready.`);
+  setStatus(`Done: ${code}, row 1 and round R1 ready.`);
 }
 
 // ---------- Add view ----------
 async function addView() {
   const f = await findFrames();
   if (!f.views || !f.output) { setStatus('No render structure on this board yet.'); return; }
-  const n = (f.output.meta.rows || 0) + 1;
+  const n = (f.views.meta.rows || 0) + 1;
   const h = viewsHeight(n);
-  await resize(f.views.item, f.views.item.width, h);
+  setStatus(`Adding row ${n}…`);
+  const views = await resize(f.views.item, f.views.item.width, h);
   await resize(f.output.item, f.output.item.width, h);
-  await addRow(f.views, f.output, n);
+  await addRow(views, n, f.views.meta.code);
   setStatus(`Row ${n} added.`);
 }
 
@@ -258,9 +238,11 @@ async function newRound() {
   const f = await findFrames();
   if (!f.output) { setStatus('No render structure on this board yet.'); return; }
   const r = (f.output.meta.rounds || 0) + 1;
+  setStatus(`Adding round R${r}…`);
+  let out = f.output.item;
   const w = outputWidth(r);
-  if (f.output.item.width < w) await resize(f.output.item, w, f.output.item.height);
-  await addRoundTag(f.output, r);
+  if (out.width < w) out = await resize(out, w, out.height);
+  await addRoundTag(out, r);
   setStatus(`Round R${r} added.`);
 }
 
