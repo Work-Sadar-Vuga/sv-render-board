@@ -270,7 +270,7 @@ async function dropMarker(type, x, y) {
       break;
     case 'text':
       item = await board.createText({ ...base, width: 1800, content: 'Comment…',
-        style: { color: C.red, fillColor: 'transparent', fontSize: 120, textAlign: 'left' } });
+        style: { color: C.red, fillColor: '#ffffff', fillOpacity: 1, fontSize: 120, textAlign: 'left' } });
       break;
     case 'refbox':
       item = await board.createShape({ ...base, shape: 'rectangle', width: 1400, height: 900,
